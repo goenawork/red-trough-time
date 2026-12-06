@@ -6,9 +6,9 @@ const head = (chip, title, sub) => `<div class="hd"><span class="chip">${chip}</
 const TL = r => r>=90?'ELITE':r>=80?'STRONG':'SOLID';
 
 function home(){
-  A.innerHTML = `<section class="home"><span class="chip">1990 — 2026</span><h1 class="logo">RED<br>THROUGH<br>TIME</h1>
-    <p class="sub">Draft Liverpool legends from every era, conquer the 24-team league and win the shootout.</p>
-    <input id="tn" placeholder="Name your club" maxlength="24" value="${S.name||''}"><button class="btn" onclick="startGame()">▶ New Game</button></section>`;
+  A.innerHTML = `<section class="hero"><div class="hc"><h1 class="lg">RED<br>THROUGH<br><span>TIME</span></h1><div class="yrs"><i></i>1990 — 2026<i></i></div>
+    <p class="tg">Every Era Has Its Legends.</p><input id="tn" placeholder="Name your club" maxlength="24" value="${S.name||''}"><button class="btn big" onclick="startGame()">▶ New Game</button></div>
+    <div class="credit">goenawork</div></section>`;
 }
 const coachCard = c => `<div class="row"><span class="pill">${c.from}–${c.to}</span><span class="pill gold">${TL(c.rating)}</span></div><div class="av">${ini(c.name)}</div><h3>${c.name}</h3><p class="gold sm">${c.style}</p>
   <div class="stats"><div><small>FORMATION</small><b>${c.formation}</b></div><div><small>TACTICAL BOOST</small><b class="em">${c.boost}</b></div></div><p class="q">${c.tag}</p>`;
