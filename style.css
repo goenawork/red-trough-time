@@ -74,3 +74,5 @@ tr.hi td{background:#d4af3714}
 @keyframes ring{to{transform:scale(11);opacity:0}}
 .net{transform-box:fill-box;transform-origin:50% 50%}.net.rip{animation:rip .7s}@keyframes rip{20%{transform:scale(1.07,1.1)}45%{transform:scale(.97,.96)}100%{transform:none}}
 #gk.glow{filter:drop-shadow(0 0 8px #38bdf8)}
+.sqb{padding:2px 6px;border-radius:5px;font-size:10px;font-weight:700}.sqb.a{background:#334155}.sqb.b{background:var(--gold);color:#111}
+tr[onclick]{cursor:pointer}tr.pk td{background:#d4af3718}.pc.fb{border-color:var(--gold)}.msg2{color:var(--red);min-height:18px;font-size:13px;text-align:center;margin:0}
