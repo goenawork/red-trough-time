@@ -101,9 +101,9 @@ const tableOf = L => L.teams.slice().sort((p,q) => q.pts-p.pts || (q.gf-q.ga)-(p
 // ---- Knockout & penghargaan ----
 function cpuKO(a,b){
   const [x,y]=playMatch(a,b);
-  if(x!==y) return {w:x>y?a:b, s:x+'-'+y};
+  if(x!==y) return {w:x>y?a:b, s:x+'-'+y, x, y, p:false};
   const w=Math.random()<1/(1+Math.exp((b.strength-a.strength)/30));
-  return {w:w?a:b, s:x+'-'+y+' (pen)'};
+  return {w:w?a:b, s:x+'-'+y+' (pen)', x, y, p:true};
 }
 function awards(teams,champ){
   const sc=[],as=[];
