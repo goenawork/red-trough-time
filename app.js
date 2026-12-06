@@ -24,24 +24,40 @@ async function startGame(){
     const ok = await new Promise(r => { $('#act').innerHTML = (left?`<button class="btn ghost" onclick="_r(0)">Re-roll (${left} Left)</button>`:'') + `<button class="btn" onclick="_r(1)">Draft 11 Players →</button>`; window._r = r; });
     if (ok) break; left--; let f; do { f = drawCoach(); } while (f === c); c = f;
   }
-  S.coach = c; S.slots = FORM[c.formation]; S.xi = []; S.left = 1;
-  S.slots.forEach(s => S.xi.push(drawPlayer(s, S.xi))); draft();
+  S.coach = c; S.slots = FORM[c.formation]; S.A = []; S.B = null; S.left = 1; S.msg = '';
+  S.slots.forEach(s => S.A.push(drawPlayer(s, S.A))); S.sel = S.A.slice(); draft();
 }
-const SG = {ALL:()=>true, FW:s=>s==='ST', MF:s=>s==='MF', DF:s=>['RB','CB','LB'].includes(s), GK:s=>s==='GK'};
-function reroll(scope){
-  const old = S.xi.slice(), idx = S.slots.map((s,i)=>SG[scope](s)?i:-1).filter(i=>i>=0), taken = old.filter((_,i)=>!idx.includes(i));
-  idx.forEach(i => { let p, g = 0; do { p = drawPlayer(S.slots[i], taken); g++; } while (old[i]===p && g<20); taken.push(p); S.xi[i] = p; });
-  S.left--; draft();
+const STY = p => ['GK','RB','CB','LB'].includes(p.pos) ? p.pos : p.grp, TORD = ['GK','RB','CB','LB','MF','ST'];
+const needOf = () => { const n = {}; S.slots.forEach(s => n[s] = (n[s]||0)+1); return n; };
+const inB = p => !!S.B && S.B.includes(p), nB = () => S.sel.filter(inB).length;
+function rollB(){
+  const taken = S.A.slice(); S.B = S.slots.map(s => { const p = drawPlayer(s, taken); taken.push(p); return p; });
+  S.pool = [...S.A, ...S.B].sort((a,b) => TORD.indexOf(STY(a))-TORD.indexOf(STY(b)) || b.rating-a.rating);
+  S.sel = S.A.slice(); S.left = 0; S.msg = ''; draft();
+}
+function tgl(i){
+  const p = S.pool[i], n = needOf(), t = STY(p); S.msg = '';
+  if (S.sel.includes(p)) S.sel.splice(S.sel.indexOf(p), 1);
+  else if (S.sel.filter(x => STY(x)===t).length >= n[t]) S.msg = `${t} slots are full — remove one first`;
+  else if (inB(p) && nB() >= 5) S.msg = 'Maximum 5 players from Squad B';
+  else S.sel.push(p);
+  draft();
+}
+function lock(){
+  const by = {}; S.sel.forEach(p => (by[STY(p)] = by[STY(p)] || []).push(p));
+  S.xi = S.slots.map(s => by[s].shift()); league();
 }
 function draft(){
-  const ovr = Math.round(S.xi.reduce((a,p)=>a+p.rating,0)/11);
-  const pc = p => `<div class="pc ${tier(p.rating)}"><span class="pos">${p.pos}</span><b>${p.rating}</b><div class="nm">${p.name.split(' ').pop()}</div><small>${yrs(p)}</small><small>PEN ${p.pen}</small></div>`;
-  const rows = ['ST','MF','DF','GK'].map(g => `<div class="pl">${S.xi.filter(p=>p.grp===g).map(pc).join('')}</div>`).join('');
-  const list = S.xi.map(p => `<tr><td><span class="pos">${p.pos}</span></td><td>${p.name}<br><small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`).join('');
-  const rr = S.left ? `<div class="acts"><small>RE-ROLL (1 LEFT):</small>${[['ALL','Full Squad'],['FW','FW'],['MF','MF'],['DF','DF'],['GK','GK']].map(([k,t])=>`<button class="btn ghost sm" onclick="reroll('${k}')">${t}</button>`).join('')}</div>` : '<div class="acts"><small>No re-roll left</small></div>';
-  A.innerHTML = head('STEP 02 · STARTING XI', `${S.coach.name}'s <span class="red">${S.coach.formation}</span> XI`, `Squad OVR <b>${ovr}</b> · ${S.name} · ${S.coach.boost}`) + rr +
-    `<div class="acts"><button class="btn" onclick="league()">Enter 24-Team League →</button></div><div class="grid2"><div class="panel pitch">${rows}</div>
-    <div class="panel"><table><tr><th>Pos</th><th>Player</th><th>OVR</th><th>PEN</th></tr>${list}</table></div></div><p class="note"></p>`;
+  const sel = S.sel, mix = !!S.B, ovr = Math.round(sel.reduce((a,p)=>a+p.rating,0)/(sel.length||1));
+  const pc = p => `<div class="pc ${tier(p.rating)}${inB(p)?' fb':''}"><span class="pos">${p.pos}</span><b>${p.rating}</b><div class="nm">${p.name.split(' ').pop()}</div><small>${yrs(p)}</small><small>PEN ${p.pen}</small></div>`;
+  const rows = ['ST','MF','DF','GK'].map(g => `<div class="pl">${sel.filter(p=>p.grp===g).map(pc).join('')}</div>`).join('');
+  const list = mix ? S.pool.map((p,i) => `<tr class="${sel.includes(p)?'pk':''}" onclick="tgl(${i})"><td><span class="sqb ${inB(p)?'b':'a'}">${inB(p)?'B':'A'}</span></td><td><span class="pos">${p.pos}</span></td><td>${p.name}<small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`).join('')
+    : sel.map(p => `<tr><td></td><td><span class="pos">${p.pos}</span></td><td>${p.name}<small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`).join('');
+  const act = mix ? `<small>FROM SQUAD B: <b class="gold">${nB()}/5</b> · SQUAD OVR <b>${ovr}</b></small><button class="btn" ${sel.length<11?'disabled':''} onclick="lock()">Lock Squad →</button>`
+    : `${S.left?'<button class="btn ghost" onclick="rollB()">Roll Squad B (1 Left)</button>':''}<button class="btn" onclick="S.xi=S.A.slice();league()">Enter 24-Team League →</button>`;
+  A.innerHTML = head('STEP 02 · STARTING XI', `${S.coach.name}'s <span class="red">${S.coach.formation}</span> XI`, mix ? 'Tap a selected player to remove, then tap another of the same position to add. Max 5 from Squad B.' : `Squad OVR <b>${ovr}</b> · ${S.name} · ${S.coach.boost}`) +
+    `<p class="msg2">${S.msg||''}</p><div class="acts">${act}</div><div class="grid2"><div class="panel pitch">${rows}</div>
+    <div class="panel"><table><tr><th></th><th>Pos</th><th>Player</th><th>OVR</th><th>PEN</th></tr>${list}</table></div></div><p class="note"></p>`;
 }
 function league(){ S.L = leagueSetup({name:S.name, xi:S.xi, coach:S.coach}); S.user = S.L.teams[0]; leagueView(); }
 function simDay(all){ do playDay(S.L); while (all && S.L.day<8); leagueView(); }
