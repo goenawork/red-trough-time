@@ -25,39 +25,53 @@ async function startGame(){
     if (ok) break; left--; let f; do { f = drawCoach(); } while (f === c); c = f;
   }
   S.coach = c; S.slots = FORM[c.formation]; S.A = []; S.B = null; S.left = 1; S.msg = '';
-  S.slots.forEach(s => S.A.push(drawPlayer(s, S.A))); S.sel = S.A.slice(); draft();
+  S.slots.forEach(s => S.A.push(drawPlayer(s, S.A))); S.start = S.A.slice(); S.bench = null; S.pick = null; draft();
 }
 const STY = p => ['GK','RB','CB','LB'].includes(p.pos) ? p.pos : p.grp, TORD = ['GK','RB','CB','LB','MF','ST'];
 const needOf = () => { const n = {}; S.slots.forEach(s => n[s] = (n[s]||0)+1); return n; };
-const inB = p => !!S.B && S.B.includes(p), nB = () => S.sel.filter(inB).length;
+const isB = p => !!S.B && S.B.includes(p), bIn = () => S.start.filter(isB).length, getP = (side,i) => side==='s' ? S.start[i] : S.bench[i];
 function rollB(){
   const taken = S.A.slice(); S.B = S.slots.map(s => { const p = drawPlayer(s, taken); taken.push(p); return p; });
-  S.pool = [...S.A, ...S.B].sort((a,b) => TORD.indexOf(STY(a))-TORD.indexOf(STY(b)) || b.rating-a.rating);
-  S.sel = S.A.slice(); S.left = 0; S.msg = ''; draft();
+  S.bench = S.B.slice(); S.left = 0; S.pick = null; S.msg = ''; draft();
 }
-function tgl(i){
-  const p = S.pool[i], n = needOf(), t = STY(p); S.msg = '';
-  if (S.sel.includes(p)) S.sel.splice(S.sel.indexOf(p), 1);
-  else if (S.sel.filter(x => STY(x)===t).length >= n[t]) S.msg = `${t} slots are full — remove one first`;
-  else if (inB(p) && nB() >= 5) S.msg = 'Maximum 5 players from Squad B';
-  else S.sel.push(p);
-  draft();
+function mark(){
+  const pk = S.pick && getP(S.pick.side, S.pick.i);
+  document.querySelectorAll('[data-side]').forEach(e => { const side = e.dataset.side, i = +e.dataset.i, p = getP(side, i);
+    e.classList.remove('on','dim','sel'); if (!pk) return;
+    if (side===S.pick.side && i===S.pick.i) e.classList.add('sel');
+    else if (side!==S.pick.side && STY(p)===STY(pk)) e.classList.add('on'); else e.classList.add('dim'); });
 }
-function lock(){
-  const by = {}; S.sel.forEach(p => (by[STY(p)] = by[STY(p)] || []).push(p));
-  S.xi = S.slots.map(s => by[s].shift()); league();
+function doSwap(side, i){
+  const pk = S.pick; if (!pk || !S.bench || pk.side===side) return;
+  const a = getP(pk.side, pk.i), b = getP(side, i); if (STY(a)!==STY(b)) return;
+  const si = pk.side==='s' ? pk.i : i, bi = pk.side==='b' ? pk.i : i, out = S.start[si], inc = S.bench[bi];
+  if (bIn() - (isB(out)?1:0) + (isB(inc)?1:0) > 5){ S.msg = 'Maximum 5 players from Squad B in the XI'; S.pick = null; draft(); return; }
+  S.start[si] = inc; S.bench[bi] = out; S.pick = null; S.msg = ''; draft();
 }
+function selp(side, i){
+  if (!S.bench) return;
+  if (S.pick && S.pick.side!==side && STY(getP(S.pick.side,S.pick.i))===STY(getP(side,i))) return doSwap(side, i);
+  S.pick = (S.pick && S.pick.side===side && S.pick.i===i) ? null : {side, i}; mark();
+}
+const dstart = (e, side, i) => { if (!S.bench){ e.preventDefault(); return; } S.pick = {side, i}; e.dataTransfer.setData('text','x'); setTimeout(mark, 0); };
+const ddrop = (e, side, i) => { e.preventDefault(); doSwap(side, i); };
+const reset = () => { S.start = S.A.slice(); S.bench = S.B.slice(); S.pick = null; S.msg = ''; draft(); };
 function draft(){
-  const sel = S.sel, mix = !!S.B, ovr = Math.round(sel.reduce((a,p)=>a+p.rating,0)/(sel.length||1));
-  const pc = p => `<div class="pc ${tier(p.rating)}${inB(p)?' fb':''}"><span class="pos">${p.pos}</span><b>${p.rating}</b><div class="nm">${p.name.split(' ').pop()}</div><small>${yrs(p)}</small><small>PEN ${p.pen}</small></div>`;
-  const rows = ['ST','MF','DF','GK'].map(g => `<div class="pl">${sel.filter(p=>p.grp===g).map(pc).join('')}</div>`).join('');
-  const list = mix ? S.pool.map((p,i) => `<tr class="${sel.includes(p)?'pk':''}" onclick="tgl(${i})"><td><span class="sqb ${inB(p)?'b':'a'}">${inB(p)?'B':'A'}</span></td><td><span class="pos">${p.pos}</span></td><td>${p.name}<small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`).join('')
-    : sel.map(p => `<tr><td></td><td><span class="pos">${p.pos}</span></td><td>${p.name}<small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`).join('');
-  const act = mix ? `<small>FROM SQUAD B: <b class="gold">${nB()}/5</b> · SQUAD OVR <b>${ovr}</b></small><button class="btn" ${sel.length<11?'disabled':''} onclick="lock()">Lock Squad →</button>`
-    : `${S.left?'<button class="btn ghost" onclick="rollB()">Roll Squad B (1 Left)</button>':''}<button class="btn" onclick="S.xi=S.A.slice();league()">Enter 24-Team League →</button>`;
-  A.innerHTML = head('STEP 02 · STARTING XI', `${S.coach.name}'s <span class="red">${S.coach.formation}</span> XI`, mix ? 'Tap a selected player to remove, then tap another of the same position to add. Max 5 from Squad B.' : `Squad OVR <b>${ovr}</b> · ${S.name} · ${S.coach.boost}`) +
-    `<p class="msg2">${S.msg||''}</p><div class="acts">${act}</div><div class="grid2"><div class="panel pitch">${rows}</div>
-    <div class="panel"><table><tr><th></th><th>Pos</th><th>Player</th><th>OVR</th><th>PEN</th></tr>${list}</table></div></div><p class="note"></p>`;
+  const st = S.start, mix = !!S.bench, ovr = Math.round(st.reduce((a,p)=>a+p.rating,0)/st.length);
+  const dd = (side,i) => `data-side="${side}" data-i="${i}" draggable="true" ondragstart="dstart(event,'${side}',${i})" ondragover="event.preventDefault()" ondrop="ddrop(event,'${side}',${i})" onclick="selp('${side}',${i})"`;
+  const pc = (p,i) => `<div class="pc ${tier(p.rating)}${isB(p)?' fb':''}" ${dd('s',i)}><span class="pos">${p.pos}</span><b>${p.rating}</b><div class="nm">${p.name.split(' ').pop()}</div><small>${yrs(p)}</small><small>PEN ${p.pen}</small></div>`;
+  const rows = ['ST','MF','DF','GK'].map(g => `<div class="pl">${st.map((p,i)=>[p,i]).filter(([p])=>p.grp===g).map(([p,i])=>pc(p,i)).join('')}</div>`).join('');
+  let side;
+  if (mix){
+    const ord = [...S.bench.keys()].sort((x,y) => TORD.indexOf(STY(S.bench[x]))-TORD.indexOf(STY(S.bench[y])) || S.bench[y].rating-S.bench[x].rating);
+    side = `<h4>RESERVES · SQUAD B</h4><p class="sub sm">Drag (or tap) a starter, then a glowing reserve of the same position to swap.</p><table><tr><th></th><th>Pos</th><th>Player</th><th>OVR</th><th>PEN</th></tr>${ord.map(i => { const p = S.bench[i];
+      return `<tr ${dd('b',i)}><td><span class="sqb ${isB(p)?'b':'a'}">${isB(p)?'B':'A'}</span></td><td><span class="pos">${p.pos}</span></td><td>${p.name}<small>${yrs(p)} · #${p.num}${p.chk?'*':''}</small></td><td>${p.rating}</td><td>${p.pen}</td></tr>`; }).join('')}</table>`;
+  } else side = `<h4>RESERVES</h4><div class="resv"><div class="trophy">🎲</div><h3>Squad B is waiting</h3><p class="sub sm">Roll once more to draw 11 reserves. Swap same-position players into your XI (max 5 from Squad B).</p>${S.left?'<button class="btn" onclick="rollB()">Roll Squad B (1 Left)</button>':''}</div>`;
+  const act = mix ? `<small>FROM SQUAD B IN XI: <b class="gold">${bIn()}/5</b></small><button class="btn ghost" onclick="reset()">↺ Reset</button><button class="btn" onclick="S.xi=S.start.slice();league()">Lock Squad →</button>`
+    : `<button class="btn" onclick="S.xi=S.A.slice();league()">Enter 24-Team League →</button>`;
+  A.innerHTML = head('STEP 02 · STARTING XI', `${S.coach.name}'s <span class="red">${S.coach.formation}</span> XI`, `Squad OVR <b>${ovr}</b> · ${S.name} · ${S.coach.boost}`) +
+    `<p class="msg2">${S.msg||''}</p><div class="acts">${act}</div><div class="grid2"><div class="panel pitch">${rows}</div><div class="panel">${side}</div></div><p class="note"></p>`;
+  mark();
 }
 function league(){ S.L = leagueSetup({name:S.name, xi:S.xi, coach:S.coach}); S.user = S.L.teams[0]; leagueView(); }
 function simDay(all){ do playDay(S.L); while (all && S.L.day<8); leagueView(); }
