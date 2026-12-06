@@ -86,26 +86,39 @@ function leagueView(){
     <div class="grid2"><div class="panel"><h4>LIVE STANDINGS</h4><table><tr><th>#</th><th>Squad / Era</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>PTS</th></tr>${rows}</table></div>
     <div><div class="panel"><h4>YOUR CLUB RESULTS</h4>${mine}</div><div class="panel"><h4>TOP SCORERS</h4>${top('g')}<h4>TOP ASSISTS</h4>${top('a')}</div></div></div>`;
 }
-async function round(list, name){
-  const win = [], log = [];
-  for (let i=0; i<list.length; i+=2){
-    const a = list[i], b = list[i+1];
-    if (a.user || b.user){
-      const opp = a.user ? b : a, r = await shootout(opp, name);
-      win.push(r.won ? S.user : opp); if (!r.won) S.out = name; log.push(`<div class="lr me"><span>${S.name} vs ${opp.name} (pens)</span><b>${r.us}–${r.os} ${r.won?'✅':'❌'}</b></div>`);
-    } else { const r = cpuKO(a,b); win.push(r.w); log.push(`<div class="lr"><span>${a.name} ${r.s} ${b.name}</span><b>${r.w.name}</b></div>`); }
-  }
-  await ask(head('KNOCKOUT', name) + `<div class="narrow panel">${log.join('')}</div><div class="acts"><button class="btn" onclick="_r()">Continue →</button></div>`);
-  return win;
+const sizeOf = r => r<2 ? 1 : 2**(r-1);
+const tm = (t, sc, m) => `<div class="tm${t&&t===S.user?' me':''}${m.w?(m.w===t?' w':' l'):''}"><span>${t?t.name:'TBD'}</span><b>${sc===undefined?'':sc}</b></div>`;
+function brHTML(nxt){
+  const cells = S.br.map((c,r) => { const n = sizeOf(r); return c.m.map((m,i) => `<div class="bm${m===nxt?' next':''}${m.fresh?' new':''}" style="grid-column:${r+1};grid-row:${2+i*n} / span ${n}">${r?'<u class="ci"></u>':''}${tm(m.a,m.sa,m)}${tm(m.b,m.sb,m)}${r<4?'<u class="co"></u>':''}${r>0&&r<4?`<u class="vj" style="${i%2?'bottom':'top'}:50%;height:${n*39}px"></u>`:''}</div>`).join(''); }).join('');
+  return `<div class="brw"><div class="bracket">${S.br.map((c,r) => `<div class="bh" style="grid-column:${r+1};grid-row:1">${c.n}${r===4?' 🏆':''}</div>`).join('')}${cells}</div></div>`;
 }
+const brScreen = (msg, btn, nxt) => head('KNOCKOUT STAGE', 'Road to the Final', msg) + brHTML(nxt) + `<div class="acts">${btn}</div>`;
 async function knockout(){
-  S.out = null; const T = tableOf(S.L), po = [];
-  for (let i=0; i<8; i++) po.push(T[8+i], T[23-i]);
-  const w = await round(po, 'Knockout Play-off'), r16 = [];
-  for (let i=0; i<8; i++) r16.push(T[i], w[7-i]);
-  let cur = await round(r16, 'Round of 16');
-  cur = await round(cur, 'Quarter-final'); cur = await round(cur, 'Semi-final'); cur = await round(cur, 'Final');
-  const ch = cur[0], aw = awards(S.L.teams, ch), you = ch === S.user;
+  const T = tableOf(S.L); S.out = null; S.skip = false;
+  const mk = (n, f) => ({n, m: Array.from({length:n==='Final'?1:0}, f)});
+  S.br = [ {n:'Play-off', m:Array.from({length:8}, (_,i) => ({a:T[15-i], b:T[16+i]}))}, {n:'Round of 16', m:Array.from({length:8}, (_,i) => ({a:T[i]}))},
+    {n:'Quarter-finals', m:Array.from({length:4}, () => ({}))}, {n:'Semi-finals', m:[{},{}]}, {n:'Final', m:[{}]} ];
+  for (let r=0; r<5; r++){
+    const c = S.br[r], mine = c.m.find(m => m.a===S.user || m.b===S.user), alive = !S.out;
+    const msg = !alive ? `You were out in ${S.out}. Follow the rest of the tournament.` : mine ? `Your match is highlighted. Get ready for the ${c.n}.` : 'Top 8 seed: you enter at the Round of 16.';
+    await ask(brScreen(msg, `<button class="btn" onclick="_r()">${alive&&mine?'Play '+c.n+' →':'Simulate '+c.n+' ▶'}</button>${alive?'':'<button class="btn ghost" onclick="S.skip=1;_r()">⏩ Skip to Final</button>'}`, alive?mine:null));
+    for (const m of c.m){
+      c.m.forEach(x => x.fresh = false);
+      if (m.a===S.user || m.b===S.user){
+        const opp = m.a===S.user ? m.b : m.a, res = await shootout(opp, c.n), my = res.us+'p', th = res.os+'p';
+        m.w = res.won ? S.user : opp; m.sa = m.a===S.user ? my : th; m.sb = m.a===S.user ? th : my; if (!res.won) S.out = c.n;
+      } else { const x = cpuKO(m.a, m.b); m.w = x.w; m.sa = x.x + (x.p && x.w===m.a ? '<sup>p</sup>' : ''); m.sb = x.y + (x.p && x.w===m.b ? '<sup>p</sup>' : ''); }
+      m.fresh = true; A.innerHTML = brScreen(`${c.n} in progress…`, '', null); await wait(S.skip ? 0 : 600);
+    }
+    c.m.forEach(x => x.fresh = false);
+    if (r<4){ const nx = S.br[r+1]; nx.m.forEach((m,k) => { if (r===0) m.b = c.m[k].w; else { m.a = c.m[2*k].w; m.b = c.m[2*k+1].w; } }); }
+  }
+  const ch = S.br[4].m[0].w;
+  await ask(brScreen(`🏆 ${ch.name} are the champions!`, '<button class="btn" onclick="_r()">See Season Awards →</button>', null));
+  endScreen(ch);
+}
+function endScreen(ch){
+  const aw = awards(S.L.teams, ch), you = ch === S.user;
   const lst = k => { const m = []; S.L.teams.forEach(t => Object.entries(t.st).forEach(([n,x]) => x[k] && m.push({n, v:x[k], t:t.name, me:t.user})));
     return m.sort((a,b)=>b.v-a.v).slice(0,10).map((x,i) => `<div class="lr${x.me?' you':''}"><span>${i+1}. ${x.n} ${x.me?`<em>★ ${S.name}</em>`:`<small>${x.t}</small>`}</span><b>${x.v}</b></div>`).join(''); };
   const me = n => n === S.name ? ' you' : '';
